@@ -1,0 +1,57 @@
+# Multi-stage Docker build for gRPC CRUD API
+
+# Stage 1: Build stage
+FROM maven:3.9.4-openjdk-17-slim AS builder
+
+WORKDIR /app
+
+# Copy pom.xml and download dependencies (for better layer caching)
+COPY pom.xml .
+RUN mvn dependency:go-offline -B
+
+# Copy source code and proto files
+COPY src ./src
+
+# Build the application
+RUN mvn clean package -DskipTests
+
+# Stage 2: Runtime stage
+FROM openjdk:17-jdk-slim
+
+# Install necessary tools
+RUN apt-get update && apt-get install -y \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create app directory and user
+RUN groupadd -r appgroup && useradd -r -g appgroup appuser
+WORKDIR /app
+
+# Copy the built JAR from builder stage
+COPY --from=builder /app/target/*.jar app.jar
+
+# Change ownership to non-root user
+RUN chown -R appuser:appgroup /app
+
+# Switch to non-root user
+USER appuser
+
+# Expose gRPC port
+EXPOSE 9090
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
+    CMD curl -f http://localhost:8080/actuator/health || exit 1
+
+# Environment variables
+ENV JAVA_OPTS="-Xms256m -Xmx512m" \
+    GRPC_PORT=9090 \
+    SPRING_PROFILES_ACTIVE=prod
+
+# Run the application
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+
+# Labels for better maintainability
+LABEL maintainer="your-email@example.com" \
+      description="gRPC CRUD API for User Management" \
+      version="1.0.0"

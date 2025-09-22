@@ -1,0 +1,77 @@
+# Spring Boot Configuration
+spring:
+  application:
+    name: grpc-crud-api
+  
+  # Database Configuration (H2 for demo)
+  datasource:
+    url: jdbc:h2:mem:testdb
+    driverClassName: org.h2.Driver
+    username: sa
+    password:
+
+  # JPA/Hibernate Configuration
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+    # Disable open-in-view to avoid warning (not needed for gRPC-only app)
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        use_sql_comments: true
+        generate_statistics: false
+        # Remove explicit dialect setting as suggested by Hibernate
+        # dialect: org.hibernate.dialect.H2Dialect  # Commented out
+
+  # H2 Console (for development) - Use different port
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+      settings:
+        web-allow-others: false
+
+# Server Configuration - Change from default 8080 to avoid conflicts
+server:
+  port: 8081  # Changed from 8080 to 8081
+
+# gRPC Server Configuration
+grpc:
+  server:
+    port: 9090
+    # Enable reflection for debugging tools like grpcurl
+    reflection-service-enabled: true
+    # Security settings
+    security:
+      enabled: false
+    # Performance settings
+    max-inbound-message-size: 4MB
+    max-inbound-metadata-size: 8KB
+
+# Logging Configuration
+logging:
+  level:
+    com.example.grpc: INFO
+    org.springframework.data.jpa: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+    # Reduce Hibernate info messages
+    org.hibernate: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+# Management endpoints (for monitoring) - Use different port
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+  server:
+    port: 8082  # Management endpoints on separate port

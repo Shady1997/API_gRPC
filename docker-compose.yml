@@ -1,0 +1,141 @@
+version: '3.8'
+
+services:
+  # gRPC API Service
+  grpc-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: grpc-crud-api
+    ports:
+      - "9090:9090"  # gRPC port
+      - "8080:8080"  # HTTP port for actuator endpoints
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/grpc_db
+      - SPRING_DATASOURCE_USERNAME=grpc_user
+      - SPRING_DATASOURCE_PASSWORD=grpc_password
+      - GRPC_SERVER_PORT=9090
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - grpc-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: grpc-postgres
+    environment:
+      - POSTGRES_DB=grpc_db
+      - POSTGRES_USER=grpc_user
+      - POSTGRES_PASSWORD=grpc_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - grpc-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grpc_user -d grpc_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis for caching (optional)
+  redis:
+    image: redis:7-alpine
+    container_name: grpc-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - grpc-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # pgAdmin for database management (development only)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: grpc-pgadmin
+    environment:
+      - PGADMIN_DEFAULT_EMAIL=admin@example.com
+      - PGADMIN_DEFAULT_PASSWORD=admin123
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    networks:
+      - grpc-network
+    restart: unless-stopped
+    profiles:
+      - dev
+
+  # Prometheus for monitoring (optional)
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: grpc-prometheus
+    ports:
+      - "9000:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+    networks:
+      - grpc-network
+    restart: unless-stopped
+    profiles:
+      - monitoring
+
+  # Grafana for visualization (optional)
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grpc-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    depends_on:
+      - prometheus
+    networks:
+      - grpc-network
+    restart: unless-stopped
+    profiles:
+      - monitoring
+
+networks:
+  grpc-network:
+    driver: bridge
+    name: grpc-crud-network
+
+volumes:
+  postgres_data:
+    name: grpc_postgres_data
+  redis_data:
+    name: grpc_redis_data
+  prometheus_data:
+    name: grpc_prometheus_data
+  grafana_data:
+    name: grpc_grafana_data
